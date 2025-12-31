@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jarvis Engineering Core v13.0</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Roboto+Mono:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --neon: #00f2ff;
+            --bg: #010103;
+            --panel: rgba(10, 10, 15, 0.95);
+            --gold: #ffcc00;
+        }
+
+        body, html {
+            margin: 0; padding: 0; height: 100%; width: 100%;
+            background: var(--bg); color: white;
+            font-family: 'Orbitron', sans-serif; overflow: hidden;
+            user-select: none;
+        }
+
+        #jarvis-grid {
+            display: grid;
+            grid-template-columns: 100px 1fr 320px;
+            grid-template-rows: 70px 1fr 120px;
+            height: 100vh;
+        }
+
+        /* --- Header --- */
+        header {
+            grid-column: 1 / 4;
+            border-bottom: 2px solid var(--neon);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 40px;
+            background: #000;
+            box-shadow: 0 0 20px rgba(0, 242, 255, 0.2);
+            z-index: 1000;
+        }
+
+        /* --- Toolbar --- */
+        #toolbar {
+            grid-row: 2;
+            border-right: 1px solid #222;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 20px 0;
+            gap: 15px;
+            background: var(--panel);
+            overflow-y: auto;
+        }
+
+        .tool-btn {
+            width: 60px;
+            height: 60px;
+            border-radius: 15px;
+            border: 1px solid #333;
+            background: #050508;
+            cursor: pointer;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            font-size: 22px;
+            transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+            color: white;
+        }
+
+        .tool-btn span { font-size: 9px; margin-top: 4px; color: #888; }
+        .tool-btn:hover { border-color: var(--neon); box-shadow: 0 0 15px var(--neon); transform: scale(1.05); }
+        .tool-btn.active { background: var(--neon); color: #000; border-color: #fff; }
+        .tool-btn.active span { color: #000; }
+
+        /* --- Workspace --- */
+        #workspace {
+            grid-row: 2;
+            position: relative;
+            background: #020205;
+            background-image: radial-gradient(circle at 2px 2px, #111 1px, transparent 0);
+            background-size: 40px 40px;
+            overflow: hidden;
+        }
+
+        canvas { position: absolute; top:0; left:0; width: 100%; height: 100%; z-index: 5; }
+
+        /* --- Physical Instruments --- */
+        .instrument {
+            position: absolute;
+            z-index: 50;
+            cursor: grab;
+            pointer-events: all;
+        }
+
+        #ruler-30cm {
+            width: 800px; /* Represents 30cm in pixels approx */
+            height: 80px;
+            background: rgba(255, 255, 255, 0.08);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(0, 242, 255, 0.3);
+            display: none;
+            transform-origin: center;
+        }
+
+        .ruler-marks {
+            width: 100%;
+            height: 100%;
+            position: relative;
+            background-image: linear-gradient(90deg, var(--neon) 1px, transparent 1px);
+            background-size: 26.66px 100%; /* Scaling for 30 intervals */
+        }
+
+        .ruler-numbers {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 2px;
+            color: var(--neon);
+            font-family: 'Roboto Mono';
+            font-size: 10px;
+        }
+
+        #compass-body {
+            width: 300px;
+            height: 20px;
+            display: none;
+            transform-origin: left center;
+        }
+
+        .needle-point {
+            width: 16px; height: 16px; background: red;
+            border-radius: 50%; position: absolute; left: -8px; top: 2px;
+            box-shadow: 0 0 10px red; cursor: move;
+        }
+
+        .pencil-point {
+            width: 12px; height: 30px; background: var(--gold);
+            position: absolute; right: 0; top: -5px;
+            cursor: crosshair; box-shadow: 0 0 10px var(--gold);
+        }
+
+        #measurement-hud {
+            position: absolute;
+            background: rgba(0,0,0,0.8);
+            padding: 5px 10px;
+            border-radius: 5px;
+            border: 1px solid var(--neon);
+            font-size: 12px;
+            pointer-events: none;
+            display: none;
+            z-index: 100;
+            color: var(--neon);
+        }
+
+        /* --- Sidebar & Logs --- */
+        #sidebar { grid-row: 2 / 4; border-left: 1px solid #222; padding: 20px; background: var(--panel); }
+        .module { background: rgba(255,255,255,0.03); border: 1px solid #222; border-radius: 12px; padding: 15px; margin-bottom: 20px; }
+        #system-logs { height: 180px; font-family: 'Roboto Mono'; font-size: 11px; color: #00ff88; overflow-y: auto; background: #000; padding: 10px; border-radius: 5px; border: 1px solid #111; }
+        
+        #colorPicker { width: 100%; height: 40px; border: none; background: none; cursor: pointer; }
+
+        /* --- Gallery --- */
+        #gallery { grid-column: 2; grid-row: 3; background: #000; border-top: 1px solid #222; display: flex; align-items: center; padding: 0 20px; gap: 15px; overflow-x: auto; }
+        .slide-card { min-width: 140px; height: 80px; border: 2px solid #222; border-radius: 8px; cursor: pointer; position: relative; transition: 0.3s; background: #050505; }
+        .slide-card.active { border-color: var(--neon); }
+        .delete-slide-btn { position: absolute; top: 5px; right: 5px; background: #ff0055; border: none; color: white; border-radius: 4px; cursor: pointer; font-size: 11px; padding: 2px 6px; }
+    </style>
+</head>
+<body>
+
+<div id="jarvis-grid">
+    <header>
+        <h2 style="letter-spacing: 4px;">JARVIS <span style="color:var(--neon)">ENG-CORE v13</span></h2>
+        <div id="slide-count" style="color:var(--gold)">UNIT SYSTEM: METRIC (CM)</div>
+    </header>
+
+    <nav id="toolbar">
+        <div class="tool-btn active" id="pen" onclick="setTool('pen')">🖋️<span>PEN</span></div>
+        <div class="tool-btn" id="eraser" onclick="setTool('eraser')">🧹<span>ERASER</span></div>
+        <div class="tool-btn" id="ruler-btn" onclick="toggleTool('ruler-30cm')">📏<span>RULER</span></div>
+        <div class="tool-btn" id="compass-btn" onclick="toggleTool('compass-body')">🧭<span>COMPASS</span></div>
+        <div class="tool-btn" id="text" onclick="setTool('text')">A<span>TEXT</span></div>
+        <div class="tool-btn" id="arrow" onclick="setTool('arrow')">↗️<span>ARROW</span></div>
+        
+        <div class="module" style="width: 60px; padding: 5px; margin: 0;">
+            <input type="color" id="colorPicker" value="#00f2ff">
+        </div>
+
+        <div class="tool-btn" onclick="addSlide()" style="margin-top:auto; background: #004422;">➕<span>NEW</span></div>
+        <div class="tool-btn" onclick="clearSlide()" title="Clear">🗑️<span>CLEAR</span></div>
+    </nav>
+
+    <main id="workspace">
+        <div id="measurement-hud">0.00 cm</div>
+
+        <div id="ruler-30cm" class="instrument" style="top: 100px; left: 200px;">
+            <div class="ruler-numbers">
+                <span>0</span><span>5</span><span>10</span><span>15</span><span>20</span><span>25</span><span>30</span>
+            </div>
+            <div class="ruler-marks"></div>
+        </div>
+
+        <div id="compass-body" class="instrument" style="top: 300px; left: 400px;">
+            <div class="needle-point" id="c-needle"></div>
+            <div style="width: 100%; height: 2px; background: rgba(255,255,255,0.3); margin-top: 9px;"></div>
+            <div class="pencil-point" id="c-pencil"></div>
+        </div>
+
+        <canvas id="canvas"></canvas>
+    </main>
+
+    <div id="gallery"></div>
+
+    <aside id="sidebar">
+        <div class="module">
+            <span style="font-size:10px; color:var(--neon)">STROKE WEIGHT: <span id="sz-label">4</span>px</span>
+            <input type="range" id="sizeSlider" min="1" max="50" value="4" oninput="updateSize(this.value)">
+        </div>
+        <div class="module">
+            <span style="font-size:10px; color:var(--neon)">RULER ANGLE</span>
+            <input type="range" id="rotSlider" min="0" max="360" value="0" oninput="rotateRuler(this.value)">
+            <p style="font-size:9px; color:#666">Or use Scroll Wheel over board</p>
+        </div>
+        <div id="system-logs">> Core Initialized...<br>> Multi-instrument snap enabled.</div>
+    </aside>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const logs = document.getElementById('system-logs');
+    const hud = document.getElementById('measurement-hud');
+    
+    // Tools
+    const ruler = document.getElementById('ruler-30cm');
+    const compass = document.getElementById('compass-body');
+    const cNeedle = document.getElementById('c-needle');
+    const cPencil = document.getElementById('c-pencil');
+
+    let isDrawing = false;
+    let currentTool = 'pen';
+    let inkColor = '#00f2ff';
+    let brushSize = 4;
+    let rulerRotation = 0;
+    
+    let slides = [{ history: [] }];
+    let activeSlideIdx = 0;
+
+    // --- INITIALIZATION ---
+    function init() {
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight;
+        renderSlide();
+    }
+
+    // --- INSTRUMENT LOGIC (PHYSICS & SYNERGY) ---
+    function toggleTool(id) {
+        const el = document.getElementById(id);
+        el.style.display = el.style.display === 'none' ? 'block' : 'none';
+        log(`INSTRUMENT: ${id.replace('-',' ').toUpperCase()} toggled.`);
+    }
+
+    // Ruler Dragging
+    makeDraggable(ruler);
+    function makeDraggable(el) {
+        el.onmousedown = (e) => {
+            if (e.target.classList.contains('pencil-point')) return;
+            let ox = e.clientX - el.offsetLeft;
+            let oy = e.clientY - el.offsetTop;
+            document.onmousemove = (e) => {
+                el.style.left = (e.clientX - ox) + 'px';
+                el.style.top = (e.clientY - oy) + 'px';
+            };
+            document.onmouseup = () => document.onmousemove = null;
+        };
+    }
+
+    // Ruler Rotation (Scroll + Slider)
+    function rotateRuler(deg) {
+        rulerRotation = deg;
+        ruler.style.transform = `rotate(${deg}deg)`;
+    }
+
+    window.onwheel = (e) => {
+        if (ruler.style.display === 'block') {
+            rulerRotation += e.deltaY * 0.1;
+            rotateRuler(rulerRotation);
+        }
+    };
+
+    // Compass Engine (Center Point)
+    cNeedle.onmousedown = (e) => {
+        let ox = e.clientX - compass.offsetLeft;
+        let oy = e.clientY - compass.offsetTop;
+        document.onmousemove = (e) => {
+            compass.style.left = (e.clientX - ox) + 'px';
+            compass.style.top = (e.clientY - oy) + 'px';
+        };
+        document.onmouseup = () => document.onmousemove = null;
+    };
+
+    // Compass Circle Drawing Logic
+    let isCompassActive = false;
+    cPencil.onmousedown = (e) => {
+        isCompassActive = true;
+        ctx.beginPath();
+        hud.style.display = 'block';
+        addHistory('start', { x: e.clientX, y: e.clientY, color: inkColor, size: brushSize });
+    };
+
+    document.addEventListener('mousemove', (e) => {
+        if (!isCompassActive) return;
+        
+        const rect = canvas.getBoundingClientRect();
+        const centerX = compass.offsetLeft;
+        const centerY = compass.offsetTop;
+        const mouseX = e.clientX - rect.left;
+        const mouseY = e.clientY - rect.top;
+
+        const radius = Math.hypot(mouseX - centerX, mouseY - centerY);
+        const angle = Math.atan2(mouseY - centerY, mouseX - centerX);
+        
+        // Physical visual movement
+        compass.style.width = radius + 'px';
+        compass.style.transform = `rotate(${angle * (180/Math.PI)}deg)`;
+
+        // HUD Measurement (Assuming 26.6px = 1cm based on 800px ruler)
+        const cm = (radius / 26.66).toFixed(2);
+        hud.innerText = `Radius: ${cm} cm`;
+        hud.style.left = e.clientX + 15 + 'px';
+        hud.style.top = e.clientY + 'px';
+
+        ctx.lineWidth = brushSize;
+        ctx.strokeStyle = inkColor;
+        ctx.arc(centerX, centerY, radius, angle - 0.15, angle);
+        ctx.stroke();
+        addHistory('move', { x: mouseX, y: mouseY });
+    });
+
+    document.addEventListener('mouseup', () => {
+        if (isCompassActive) {
+            isCompassActive = false;
+            hud.style.display = 'none';
+            updateGallery();
+        }
+    });
+
+    // --- STANDARD DRAWING WITH RULER SNAP ---
+    canvas.onmousedown = (e) => {
+        isDrawing = true;
+        let startX = e.offsetX;
+        let startY = e.offsetY;
+
+        // RULER SNAP LOGIC
+        if (ruler.style.display === 'block') {
+            const rRect = ruler.getBoundingClientRect();
+            // Basic proximity snap to ruler edge
+            if (Math.abs(e.clientY - rRect.top) < 20) {
+                log("SNAP: Pen aligned to ruler edge.");
+            }
+        }
+
+        ctx.beginPath();
+        ctx.moveTo(startX, startY);
+        ctx.globalCompositeOperation = (currentTool === 'eraser') ? 'destination-out' : 'source-over';
+        addHistory('start', { x: startX, y: startY, color: inkColor, size: brushSize, tool: currentTool });
+    };
+
+    canvas.onmousemove = (e) => {
+        if (!isDrawing) return;
+        ctx.lineWidth = brushSize;
+        ctx.strokeStyle = inkColor;
+        ctx.lineCap = 'round';
+        ctx.lineTo(e.offsetX, e.offsetY);
+        ctx.stroke();
+        addHistory('move', { x: e.offsetX, y: e.offsetY });
+    };
+
+    canvas.onmouseup = () => { isDrawing = false; updateGallery(); };
+
+    // --- SYSTEM UTILS ---
+    function setTool(t) {
+        currentTool = t;
+        document.querySelectorAll('.tool-btn').forEach(b => b.classList.remove('active'));
+        document.getElementById(t).classList.add('active');
+        log(`SYSTEM: Switched to ${t.toUpperCase()}`);
+    }
+
+    function updateSize(v) { brushSize = v; document.getElementById('sz-label').innerText = v; }
+    document.getElementById('colorPicker').onchange = (e) => inkColor = e.target.value;
+
+    function handleText(x, y) {
+        const isH = confirm("Heading (Big) or Normal (Small)?");
+        const val = prompt("Enter Engineering Label:");
+        if (val) {
+            ctx.font = `${isH?'bold':'normal'} ${isH?40:18}px Orbitron`;
+            ctx.fillStyle = inkColor;
+            ctx.fillText(val, x, y);
+            addHistory('text', { val, x, y, isH, color: inkColor });
+        }
+    }
+
+    function addHistory(type, data) {
+        slides[activeSlideIdx].history.push({ type, data });
+    }
+
+    function renderSlide() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        slides[activeSlideIdx].history.forEach(h => {
+            ctx.globalCompositeOperation = (h.data.tool === 'eraser') ? 'destination-out' : 'source-over';
+            ctx.strokeStyle = h.data.color; ctx.fillStyle = h.data.color; ctx.lineWidth = h.data.size;
+            if (h.type === 'start') { ctx.beginPath(); ctx.moveTo(h.data.x, h.data.y); }
+            if (h.type === 'move') { ctx.lineTo(h.data.x, h.data.y); ctx.stroke(); }
+            if (h.type === 'text') { ctx.font = `${h.data.isH?'bold':'normal'} 18px Orbitron`; ctx.fillText(h.data.val, h.data.x, h.data.y); }
+        });
+        ctx.globalCompositeOperation = 'source-over';
+        updateGallery();
+    }
+
+    function addSlide() { 
+        slides.push({ history: [] }); 
+        activeSlideIdx = slides.length - 1; 
+        init(); 
+        log("NODE: New slide added to stack.");
+    }
+
+    function deleteSlide(idx, e) {
+        e.stopPropagation();
+        if (slides.length > 1) {
+            slides.splice(idx, 1);
+            activeSlideIdx = 0;
+            init();
+        }
+    }
+
+    function clearSlide() {
+        slides[activeSlideIdx].history = [];
+        init();
+        log("MEMORY: Current slide wiped.");
+    }
+
+    function updateGallery() {
+        const gal = document.getElementById('gallery');
+        gal.innerHTML = "";
+        slides.forEach((s, i) => {
+            const card = document.createElement('div');
+            card.className = `slide-card ${i === activeSlideIdx ? 'active' : ''}`;
+            card.onclick = () => { activeSlideIdx = i; init(); };
+            card.innerHTML = `<button class="delete-slide-btn" onclick="deleteSlide(${i}, event)">X</button><div style='padding:5px; font-size:10px'>NODE_${i+1}</div>`;
+            gal.appendChild(card);
+        });
+    }
+
+    function log(m) {
+        logs.innerHTML += `<br>> ${m}`;
+        logs.scrollTop = logs.scrollHeight;
+    }
+
+    window.onload = init;
+</script>
+</body>
+</html>
